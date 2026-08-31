@@ -1,0 +1,10 @@
+# SC_Surrogate 로컬 앱 의존성 (B-only coef 앙상블, PyTorch CPU 전용)
+--extra-index-url https://download.pytorch.org/whl/cpu
+streamlit
+numpy<2.0
+pandas
+scipy                 # bioavailability.py (odeint, curve_fit) — BA 계산 필수
+torch                 # CPU 전용 wheel — CUDA 스택(1.5GB+) 다운로드/설치 방지
+matplotlib
+openpyxl              # 엑셀 다운로드(.xlsx)
+scikit-learn

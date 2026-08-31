@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# 에디터/도구 설정
+.claude/
+.vscode/
+.idea/
+
+# 수정 전 원본 백업 (로컬 보관용, 저장소에는 올리지 않음)
+v1_original/
+
+# 앱이 자동 재생성하는 산출물 — outputs_B_only/oof_predictions.npz 로부터 만들어진다.
+# 재현성을 위해 저장소에는 포함한다(아래 negate). 지우고 싶으면 이 두 줄을 바꿀 것.
+# conformal_quantiles.npz
+
+# 실행 중 생성되는 파일
+concentration_timecourse.xlsx
+drug_comsol_params_calibrated_*.py
