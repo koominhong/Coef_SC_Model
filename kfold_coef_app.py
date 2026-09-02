@@ -347,6 +347,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 st.markdown("<h1 style='font-size:4.0rem;'>💉 SC COMSOL Surrogate Model</h1>", unsafe_allow_html=True)
 st.markdown("10 parameters -> 4-compartment concentration-time curves (0-72 h)")
+st.markdown("v2 — rebuilt on new simulation data with Lp_ve = 4.37e-12")
 
 try:
     folds, time_arr, n_t = load_folds()
