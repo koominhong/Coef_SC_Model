@@ -9,7 +9,7 @@ drug_comsol_params.py — 약물별 COMSOL 입력 파라미터 (v2, 물리공식
   파라미터를 물리적 근거로 독립 결정한다. 그 결과 BA는 순방향 예측값이 된다.
 
 파라미터별 결정 방법:
-  Lp_ve, K          조직 성질(약물 무관) → 공통 상수 (Lp_ve=8e-12, K=1e-15)
+  Lp_ve, K          조직 성질(약물 무관) → 공통 상수 (Lp_ve=4.37e-12, K=1e-15)
   sigma_ve, sigma_le  Curry 반사계수 σ=1-(1-(a/R)²)², a=0.0515·MW^0.392 nm
                       (Erickson 2009). 벽 공극반경 R_ve=6.22, R_le=24.5 nm는
                       파일 3종(IgG/INS/ALB) 실측 best-fit.
@@ -56,7 +56,7 @@ drug_comsol_params.py — 약물별 COMSOL 입력 파라미터 (v2, 물리공식
 import math
 
 # 약물 무관 조직 공통값
-_COMMON = dict(Lp_ve=8e-12, K=1e-15)
+_COMMON = dict(Lp_ve=4.37e-12, K=1e-15)
 
 # 약물별 COMSOL 파라미터
 #   IgG/INS/ALB: 파일 실측(sigma·p·D_gel) + 문헌 k_decay
@@ -75,19 +75,30 @@ K_DECAY_PHYSICS = {
 # ⚠ 이는 순방향 '예측'이 아니라 알려진 문헌 BA의 '재현'값이다. LODO 검증 결과
 #   물성(MW·sigma_ve)으로 예측 불가(평균오차 27.9%p)하므로, 미지 약물에는
 #   k_decay_physics()(MW 로그스케일)를 써야 한다. 상세: pipeline_validation_report_ko.md
-CALIBRATION_BA = {"INS": 66, "EXE": 100, "ETA": 58, "TRA": 77, "RIT": 64, "IgG": 70, "BOC": 46.5}
+# 목표 인체 SC BA (%) — sc_ba_kdecay_evidence.xlsx 기준, 1차 출처 확인분만.
+#   IgG  73.0  Vivaglobin (SC 면역글로불린, 히알루로니다제 없음) FDA 라벨, IGIV 대비
+#   ETA  58.0  Enbrel, 건강인 절대 BA (PMID 15831771)
+#   TRA  77.0  HannaH 집단 PK  ★ Herceptin Hylecta = rHuPH20 병용 제형
+#   BOC  41.1  집단 PK, 16개 1~3상 3499명 (PMID 37994400)
+#   RIT  64.6  Rituxan Hycela FL  ★ 히알루로니다제 병용 제형
+#   INS  66.0  Humalog 라벨 55~77% 범위의 중간값
+# ★ 표시 2종은 히알루로니다제가 ECM을 분해해 흡수를 높이므로, 우리 모델의
+#   조직 파라미터(D_gel·K·kf_m/kr_m)와 조건이 다르다. 역산값 해석 시 명시할 것.
+# EXE·ALB·OVA·LYS는 인체 절대 SC BA 1차 출처가 없어 제외 → k_decay_physics(MW) 사용.
+CALIBRATION_BA = {"IgG": 73.0, "ETA": 58.0, "TRA": 77.0, "BOC": 41.1, "RIT": 64.6, "INS": 66.0}
+HYALURONIDASE_COFORMULATED = ("TRA", "RIT")   # 목표 BA가 히알루로니다제 병용 제형 기준
 
 DRUG_COMSOL = {
-    "INS": dict(MW=5.80, sigma_ve=0.1000, sigma_le=0.0000, p_ve=1.000e-08, p_le=7.200e-08, D_gel=9.400e-11, k_decay=1.494e-05, kf_m=1.450, kr_m=6.82, **_COMMON),
-    "ALB": dict(MW=66.50, sigma_ve=0.7000, sigma_le=0.0500, p_ve=1.000e-09, p_le=1.000e-08, D_gel=6.200e-11, k_decay=3.937e-06, kf_m=0.170, kr_m=4.77, **_COMMON),
-    "IgG": dict(MW=150.00, sigma_ve=0.9000, sigma_le=0.1000, p_ve=1.000e-09, p_le=1.000e-08, D_gel=4.500e-11, k_decay=4.102e-06, kf_m=0.480, kr_m=4.20, **_COMMON),
-    "EXE": dict(MW=4.20, sigma_ve=0.0927, sigma_le=0.0061, p_ve=1.171e-08, p_le=8.241e-08, D_gel=1.093e-10, k_decay=1.361e-06, kf_m=0.624, kr_m=11.14, **_COMMON),
-    "LYS": dict(MW=14.30, sigma_ve=0.2328, sigma_le=0.0159, p_ve=4.600e-09, p_le=3.700e-08, D_gel=7.628e-11, k_decay=1.415e-05, kf_m=1.451, kr_m=99.70, **_COMMON),
-    "OVA": dict(MW=45.00, sigma_ve=0.5168, sigma_le=0.0389, p_ve=1.920e-09, p_le=1.749e-08, D_gel=5.821e-11, k_decay=5.449e-06, kf_m=0.371, kr_m=6.36, **_COMMON),
-    "RIT": dict(MW=143.90, sigma_ve=0.9417, sigma_le=0.0954, p_ve=7.913e-10, p_le=8.182e-09, D_gel=4.909e-11, k_decay=6.238e-06, kf_m=0.296, kr_m=6.35, **_COMMON),
-    "BOC": dict(MW=145.10, sigma_ve=0.9440, sigma_le=0.0960, p_ve=7.863e-10, p_le=8.137e-09, D_gel=4.905e-11, k_decay=1.140e-05, kf_m=0.311, kr_m=5.99, **_COMMON),
-    "TRA": dict(MW=145.50, sigma_ve=0.9448, sigma_le=0.0962, p_ve=7.846e-10, p_le=8.123e-09, D_gel=4.904e-11, k_decay=2.666e-06, kf_m=0.517, kr_m=8.77, **_COMMON),
-    "ETA": dict(MW=149.99, sigma_ve=0.9531, sigma_le=0.0985, p_ve=7.667e-10, p_le=7.963e-09, D_gel=4.892e-11, k_decay=6.981e-06, kf_m=0.756, kr_m=13.40, **_COMMON),
+    "INS": dict(MW=5.80, sigma_ve=0.1000, sigma_le=0.0000, p_ve=3.553e-09, p_le=7.200e-08, D_gel=9.400e-11, k_decay=7.2077e-06, kf_m=1.450, kr_m=6.82, **_COMMON),
+    "ALB": dict(MW=66.50, sigma_ve=0.7000, sigma_le=0.0500, p_ve=1.671e-09, p_le=1.000e-08, D_gel=6.200e-11, k_decay=3.935e-06, kf_m=0.170, kr_m=4.77, **_COMMON),
+    "IgG": dict(MW=150.00, sigma_ve=0.9000, sigma_le=0.1000, p_ve=5.915e-10, p_le=1.000e-08, D_gel=4.500e-11, k_decay=3.4425e-06, kf_m=0.480, kr_m=4.20, **_COMMON),
+    "EXE": dict(MW=4.20, sigma_ve=0.0927, sigma_le=0.0061, p_ve=3.625e-09, p_le=8.241e-08, D_gel=1.093e-10, k_decay=3.924e-05, kf_m=0.624, kr_m=11.14, **_COMMON),
+    "LYS": dict(MW=14.30, sigma_ve=0.2328, sigma_le=0.0159, p_ve=3.197e-09, p_le=3.700e-08, D_gel=7.628e-11, k_decay=1.415e-05, kf_m=1.451, kr_m=99.70, **_COMMON),
+    "OVA": dict(MW=45.00, sigma_ve=0.5168, sigma_le=0.0389, p_ve=2.182e-09, p_le=1.749e-08, D_gel=5.821e-11, k_decay=5.447e-06, kf_m=0.371, kr_m=6.36, **_COMMON),
+    "RIT": dict(MW=143.90, sigma_ve=0.9417, sigma_le=0.0954, p_ve=6.382e-10, p_le=8.182e-09, D_gel=4.909e-11, k_decay=5.6748e-06, kf_m=0.296, kr_m=6.35, **_COMMON),
+    "BOC": dict(MW=145.10, sigma_ve=0.9440, sigma_le=0.0960, p_ve=6.287e-10, p_le=8.137e-09, D_gel=4.905e-11, k_decay=1.5113e-05, kf_m=0.311, kr_m=5.99, **_COMMON),
+    "TRA": dict(MW=145.50, sigma_ve=0.9448, sigma_le=0.0962, p_ve=6.256e-10, p_le=8.123e-09, D_gel=4.904e-11, k_decay=2.9329e-06, kf_m=0.517, kr_m=8.77, **_COMMON),
+    "ETA": dict(MW=149.99, sigma_ve=0.9531, sigma_le=0.0985, p_ve=5.916e-10, p_le=7.963e-09, D_gel=4.892e-11, k_decay=7.3119e-06, kf_m=0.756, kr_m=13.40, **_COMMON),
 }
 
 # 파일에서 직접 측정된 약물 (실측 sigma·p·D_gel, 신뢰도 높음)
@@ -156,6 +167,18 @@ def _d_gel_stokes(mw_da):
     f = 0.376 * math.exp(0.144 * r_nm)      # ECM 방해(감소)인자
     return D * f
 
+# ── p_ve: 실측 9종(86점) 지수 적합 (Offeddu 2019 형태) ──────────────
+# P [cm/s] = A · exp(-MW[kDa]/sigma);  모듈 단위는 m/s 이므로 A를 100으로 나눔.
+# 적합: perm-20260819.xlsx 9종 86점, A = 3.8189e-07 cm/s, sigma = 80.43 +- 7.74 kDa, R2 = 0.5623
+# 출처: sigma4_fits.json ("All 9 species"). 실측 파일 단위는 cm/s(문헌 알부민 대조로 특정).
+_PVE_A_MS   = 3.818900e-09      # m/s
+_PVE_SIGMA  = 80.43           # kDa
+
+def _p_ve_exp9(mw_da):
+    """분자량(Da) -> p_ve [m/s], 실측 9종 지수 적합."""
+    return _PVE_A_MS * math.exp(-(mw_da / 1000.0) / _PVE_SIGMA)
+
+
 def _p_interp_from_anchors(mw_da, key):
     """IgG/INS/ALB 실측 3점을 log(MW)–log(p) 선형보간 (외삽은 양끝 고정)."""
     anc = sorted((DRUG_COMSOL[d]["MW"] * 1000.0, DRUG_COMSOL[d][key])
@@ -202,7 +225,7 @@ def params_from_mw(mw_kda, kf_m=None, kr_m=None, return_detail=False):
     p["sigma_ve"] = _sigma_curry(mw_da, _MW_R_VE_NM)
     p["sigma_le"] = _sigma_curry(mw_da, _MW_R_LE_NM)
     p["D_gel"]    = _d_gel_stokes(mw_da)
-    p["p_ve"]     = _p_interp_from_anchors(mw_da, "p_ve")
+    p["p_ve"]     = _p_ve_exp9(mw_da)   # 실측 9종 지수식 (p_le는 앵커 보간 유지)
     p["p_le"]     = _p_interp_from_anchors(mw_da, "p_le")
     p["k_decay"]  = k_decay_physics(mw_kda)
     p["kf_m"]     = kf
