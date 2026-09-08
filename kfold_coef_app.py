@@ -547,21 +547,55 @@ with st.expander("ℹ️ Model info", expanded=False):
     else:
         st.caption(f"({_mj.name} not found - metrics unavailable)")
 
+# ── 예측 실행 → 결과를 session_state에 보존 ──
+# Streamlit 버튼은 클릭 직후 1회만 True다. 결과 렌더를 `if predict_btn:` 안에 두면
+# 아래쪽 위젯(예: 혈장곡선 구간 선택)을 조작해 rerun이 걸릴 때 결과가 사라진다.
+# 따라서 예측 결과를 session_state에 저장하고, 렌더는 저장값을 기준으로 한다.
 if predict_btn:
-    params = np.array(input_params, dtype=np.float64)
+    _params_new = np.array(input_params, dtype=np.float64)
+    with st.spinner("Predicting..."):
+        _preds_new = predict_ensemble(folds, _params_new, n_t)   # (n_folds, n_t, 4)
+        _mean_new = _preds_new.mean(axis=0)
+    st.session_state["_pred"] = {
+        "params": _params_new,
+        "mean": _mean_new,
+        "oor": check_range(_params_new),
+        "drug": selected_drug,
+        "label": selected_drug_label,
+        "model": selected_model,
+        "mw_mode": mw_mode,
+        "mw_kda": mw_kda,
+    }
 
-    oor = check_range(params)
+# 현재 위젯 선택 (예측 시점과 비교해 최신 여부를 알림)
+_ctx_live = (selected_drug, selected_model, mw_mode, mw_kda,
+             tuple(float(v) for v in input_params))
+
+_P = st.session_state.get("_pred")
+if _P is not None:
+    # 저장된 예측 시점의 입력·문맥으로 렌더 — 표시와 결과가 항상 일치하게 한다.
+    params = _P["params"]
+    mean = _P["mean"]
+    oor = _P["oor"]
+    selected_drug = _P["drug"]
+    selected_drug_label = _P["label"]
+    selected_model = _P["model"]
+    mw_mode = _P["mw_mode"]
+    mw_kda = _P["mw_kda"]
+    conf = load_conformal()   # split-conformal 분위수 (없으면 None)
+
+    _ctx_pred = (_P["drug"], _P["model"], _P["mw_mode"], _P["mw_kda"],
+                 tuple(float(v) for v in _P["params"]))
+    if _ctx_live != _ctx_pred:
+        st.info("ℹ️ Drug / model / parameters changed since this prediction. "
+                "Press **🔮 Predict** to update the results below.")
+
     if oor:
         st.warning(
             "⚠️ **Extrapolation warning**: the parameters below are outside the "
             "training range. Prediction reliability may be low.\n\n"
             + "\n".join(f"- {w}" for w in oor)
         )
-
-    with st.spinner("Predicting..."):
-        preds = predict_ensemble(folds, params, n_t)   # (n_folds, n_t, 4)
-        mean = preds.mean(axis=0)
-        conf = load_conformal()   # split-conformal 분위수 (없으면 None)
 
     st.markdown("---")
     st.markdown("<h2 style='font-size:2rem;'>📋 Injection site</h2>", unsafe_allow_html=True)
@@ -737,7 +771,7 @@ if predict_btn:
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         df_out.to_excel(writer, index=False, sheet_name="Concentration")
-        pd.DataFrame({"parameter": PARAM_NAMES, "value": input_params}
+        pd.DataFrame({"parameter": PARAM_NAMES, "value": list(params)}
                      ).to_excel(writer, index=False, sheet_name="Input_Parameters")
     buf.seek(0)
 
@@ -758,7 +792,7 @@ if predict_btn:
     with st.expander("🔍 Input parameters"):
         st.json({
             name: (f"{val:.3e}" if (abs(val) < 1e-3 or abs(val) > 1e3) else f"{val:.4f}")
-            for name, val in zip(PARAM_NAMES, input_params)
+            for name, val in zip(PARAM_NAMES, params)
         })
 
 else:
