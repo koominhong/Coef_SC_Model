@@ -237,17 +237,23 @@ def check_range(params):
     return warnings
 
 
-def plot_ba_curve(ba_detail, curve_bands=None):
+def plot_ba_curve(ba_detail, curve_bands=None, t_max_hr=None):
     """IV vs SC 혈장 농도 곡선 (BA 그래프).
-    curve_bands가 주어지면 SC 곡선에 95%/99% 예측구간 밴드를 겹쳐 그린다."""
+    curve_bands가 주어지면 SC 곡선에 95%/99% 예측구간 밴드를 겹쳐 그린다.
+    t_max_hr가 주어지면 그 값을 x축 상한으로 쓰고(표시 구간 확대/축소),
+    y축도 해당 구간의 데이터에 맞춰 재조정한다. None이면 기존 자동 범위."""
     t_hr = ba_detail["time_hr"]
     sc = ba_detail["sc_curve"]
     iv = ba_detail["iv_curve"]
-    # 표시 구간: SC가 의미있는 범위 (정점의 1% 이상으로 떨어질 때까지, 최대 표시)
-    peak = sc.max()
-    show = np.where(sc > peak * 0.01)[0]
-    t_max_show = t_hr[show[-1]] if len(show) else t_hr[-1]
-    t_max_show = min(max(t_max_show, ba_detail["Tmax_hr"] * 6), t_hr[-1])
+    if t_max_hr is not None:
+        # 사용자 지정 구간 (0~5 / 0~10 / 0~100 / 0~1000 hr)
+        t_max_show = min(float(t_max_hr), t_hr[-1])
+    else:
+        # 표시 구간: SC가 의미있는 범위 (정점의 1% 이상으로 떨어질 때까지, 최대 표시)
+        peak = sc.max()
+        show = np.where(sc > peak * 0.01)[0]
+        t_max_show = t_hr[show[-1]] if len(show) else t_hr[-1]
+        t_max_show = min(max(t_max_show, ba_detail["Tmax_hr"] * 6), t_hr[-1])
 
     fig, ax = plt.subplots(figsize=(12, 5))
     ax.plot(t_hr, iv, color="#2980b9", lw=2.5, label="IV (plasma)")
@@ -265,7 +271,21 @@ def plot_ba_curve(ba_detail, curve_bands=None):
     ax.set_ylabel("Plasma amount (mg)", fontsize=12)
     ax.set_title("Plasma concentration: IV vs SC", fontsize=13, fontweight="bold")
     ax.set_xlim(0, t_max_show)
-    ax.set_ylim(bottom=0)
+    # y축: 표시 구간 안의 데이터(곡선+밴드)에만 맞춤 — 구간을 좁혔을 때
+    # 곡선이 바닥에 붙어 보이지 않도록 한다.
+    vis = np.asarray(t_hr) <= t_max_show
+    ymax = 0.0
+    if vis.any():
+        ymax = max(float(np.max(np.asarray(iv)[vis])),
+                   float(np.max(np.asarray(sc)[vis])))
+        if curve_bands is not None:
+            tb = np.asarray(curve_bands["time_hr"], float)
+            vb = tb <= t_max_show
+            for lvl in (95, 99):
+                hi = curve_bands.get(f"sc_hi{lvl}")
+                if hi is not None and vb.any():
+                    ymax = max(ymax, float(np.max(np.asarray(hi)[vb])))
+    ax.set_ylim(0, ymax * 1.08 if ymax > 0 else None)
     ax.legend(fontsize=11)
     ax.grid(True, alpha=0.3)
     plt.tight_layout()
@@ -665,12 +685,33 @@ if predict_btn:
                     mc3.metric("Plasma Tmax", f"{ba_detail['Tmax_hr']:.1f} hr")
                     mc4.metric("Plasma t½", f"{ba_detail['t_half_hr']:.1f} hr")
 
+                # ── 표시 시간 구간 선택 ──
+                # ODE 격자는 0~1000 hr / 20000점(=0.05 hr 간격)이므로
+                # 구간을 좁혀도 해상도 손실이 없다(재계산 불필요).
+                _RANGE_OPTS = {
+                    "Auto (SC curve extent)": None,
+                    "0 – 5 hr":    5.0,
+                    "0 – 10 hr":   10.0,
+                    "0 – 100 hr":  100.0,
+                    "0 – 1000 hr": 1000.0,
+                }
+                _rsel = st.selectbox(
+                    "Plasma curve time range",
+                    list(_RANGE_OPTS.keys()), index=0,
+                    key="ba_time_range",
+                    help="Zoom the plasma curve x-axis. Useful for small molecules "
+                         "whose absorption and peak occur within the first few hours. "
+                         "The y-axis rescales to the selected window.")
                 # BA 그래프 (IV vs SC 혈장 곡선 + 예측구간 밴드)
                 _cb = ba_ci["curve_bands"] if ba_ci is not None else None
-                fig_ba = plot_ba_curve(ba_detail, curve_bands=_cb)
+                fig_ba = plot_ba_curve(ba_detail, curve_bands=_cb,
+                                       t_max_hr=_RANGE_OPTS[_rsel])
                 st.pyplot(fig_ba); plt.close(fig_ba)
                 st.caption("Plasma (central compartment) concentration: IV vs SC. "
-                           "BA = AUC_SC / AUC_IV.")
+                           "BA = AUC_SC / AUC_IV.  "
+                           f"Displayed range: {_rsel} · "
+                           "integration grid 0–1000 hr at 0.05 hr steps "
+                           "(BA/Tmax/t½ above always use the full 1000 hr curve).")
             except NotImplementedError as e:
                 st.warning(f"⚠️ {e}")
             except Exception as e:
