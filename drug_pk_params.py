@@ -7,6 +7,8 @@ BA 계산에 쓰는 전신 PK 파라미터(k10, k12, k21, k_input)를 약물별�
   - DRUG_PARAMS, _MW_SCALED_DRUGS, get_drug_params(drug) 원본 그대로 유지
     → 기존 앱은 수정 없이 그대로 동작한다.
   - 값만 이번 세션에서 확보한 사람 기준 문헌/규제 상수로 갱신.
+  - 260806 검토(최수인) 수정 반영: IgG·EXE·ETA(출처)·TRA·RIT·BOC.
+    OVA·ALB는 검토 지적(근거 불명 / t½ 불일치) 미해결 — 값 유지.
   - 추가로 모델 조건부가 필요하면 get_drug_params(drug, model=N) 사용.
 
 추천 모델 (drug_model_recommend.py):
@@ -16,20 +18,21 @@ BA 계산에 쓰는 전신 PK 파라미터(k10, k12, k21, k_input)를 약물별�
 단위: /hr.  (문헌 L/day → /24, L/hr 그대로)
 
 상수 출처 (사람 기준 우선):
-  IgG : SimBiology BA_model_v2.sbproj 실측 (BA 96.8% 검증)
+  IgG : SimBiology BA_model_v2.sbproj (k10, BA 96.8%) ; k12·k21 = 항체 실측 4건 중앙값 0.0066/0.0055
   INS : Potocka 2011 PMID:20940337 / openFDA ADMELOG
         CL=43.4, V1=5.0, Q=23.9 L/hr, V2=30.7 L → k10=8.68, k12=4.78, k21=0.778
   EXE : Cirincione 2017 PMC5306477 / openFDA Byetta (1구획)
-        CL=5.06 L/h, Vc≈12.4 L → k10=0.408 ; 사람 SC BA≈100%(동물 65-75%)
-  ETA : openFDA Enbrel (t½=102h) / Nestorov 2006 (1구획)
+        원문 2구획(CL 5.06 L/h, Vc 7.03, Vp 7.04 L, CLd 3.72 L/h), t½ 2.4h
+        → 모델 1 사용 k10=ln2/2.4=0.2888 ; 사람 SC BA≈100%(동물 65-75%)
+  ETA : Nestorov 2004 PMID:16222785 (t½=102h, 1구획)
         k10=ln2/102h=0.0068 ; 사람 SC BA=58%
-  TRA : Herceptin(순수 항체) PMID:15868146 (CL=0.225 L/day, Vc=2.95 L, t½=28.5d)
-        k10=0.00318 ; 사람 SC BA=77% ; ⚠openFDA는 KADCYLA(ADC)라 다름
+  TRA : Bruno 2005 PMID:15868146 (CL=0.225 L/day, Vc=2.95 L, K12=0.164, K21=0.101 /day, t½=28.5d)
+        k10=0.00318, k12=0.00683, k21=0.00421 ; 사람 SC BA=77% ; ⚠openFDA는 KADCYLA(ADC)라 다름
   RIT : Rozman 2017 PMC5510082 / openFDA Rituxan Hycela (2구획)
-        CL=0.223, Q=1.04 L/day, Vc=4.15, V2=8.31 L → k10=0.0022, k12=0.0104, k21=0.0052
-        사람 SC 절대 BA F_SC=0.646(FL)/0.633(CLL) ≈ 63-65% ; t½=32-34d
-  BOC : PMID:37994400 (Wang 2023 PopPK, doi:10.1002/psp4.13050) 실존확인.
-        단 k10≈0.0099(CL/F 0.83 L/day 역산)·BA≈46.5%는 잠정값(원문 fitted 미대조).
+        최종모델 CL=0.252, Q=1.02 L/day, Vc=4.62, V2=8.61 L → k10=0.00227, k12=0.00920, k21=0.00494
+        (CL2 표적매개 0.278 L/day 미반영) ; F_SC=0.646(FL) ; 계산 말기 t½ 40.4d
+  BOC : Wang 2023 PopPK PMID:37994400 2구획: CL=0.227, Q=0.335 L/day, Vc=2.38, Vp=1.95 L
+        → k10=0.00397, k12=0.00587, k21=0.00716 ; BA 41.1%
   ALB : t½≈17일 (FcRn 재활용). k10=0.0017 ; SC 치료제 아님(BA 개념 없음)
   LYS : 신장 sieving 0.8×GFR → k10≈1.152 ; PMID:6504691 ; BA 없음
   OVA : PK 측정 연구 없음(모델 항원) → MW 기본 스케일링
@@ -43,9 +46,11 @@ K_INPUT_DEFAULT = 0.1920   # 림프→중앙 전달 속도상수 (약물별 문�
 # ── 알려진 약물 파라미터 (직접 확보 상수) ──
 DRUG_PARAMS = {
     "IgG": {
-        "k10": 0.0043, "k12": 0.0992, "k21": 0.3448,
+        # [260806 검토 수정] k12·k21 종전 0.0992/0.3448 = 항체 실측값의 15~53배
+        #   → 0.0066/0.0055 (항체 실측 4건 중앙값). k10은 SimBiology 내부참조 유지.
+        "k10": 0.0043, "k12": 0.0066, "k21": 0.0055,
         "k_input": K_INPUT_DEFAULT, "mw": 150, "BA": 0.968,
-        "note": "IgG antibody — SimBiology BA_model_v2 validated (BA 96.8%)",
+        "note": "IgG antibody — SimBiology BA_model_v2 (k10); k12/k21 항체 실측 4건 중앙값(260806 검토)",
     },
     "INS": {
         # Potocka 2011 (PMID:20940337): CL=43.4 L/hr, V1=5.0, Q=23.9 L/hr, V2=30.7 L
@@ -54,41 +59,45 @@ DRUG_PARAMS = {
         "note": "Human insulin — Potocka 2011 PMID:20940337 / openFDA ADMELOG",
     },
     "EXE": {
-        # Cirincione 2017 (PMC5306477): CL=5.06 L/h, Vc≈12.4 L (1구획)
-        "k10": 5.06 / 12.4, "k12": 0.0, "k21": 0.0,
+        # Cirincione 2017 (PMC5306477): 원문 2구획 CL=5.06 L/h, Vc=7.03 L, Vp=7.04 L, CLd=3.72 L/h
+        #   (2구획 k10=0.720, k12=0.529, k21=0.528; t½ 2.4h)
+        # [260806 검토 수정] 종전 Vc 12.4 L = 논문 미기재. 모델 1(1구획) 유지 → k10 = ln2/2.4h = 0.2888
+        "k10": float(np.log(2) / 2.4), "k12": 0.0, "k21": 0.0,
         "k_input": K_INPUT_DEFAULT, "mw": 4.20, "BA": 1.00,
         "note": "Exenatide — Cirincione 2017 PMC5306477 (사람 SC BA≈100%; 동물 65-75%)",
     },
     "ETA": {
-        # openFDA Enbrel: t½=102h → k10=ln2/102 ; Nestorov 2006 BA=58% (1구획)
+        # Nestorov 2004 (PMID:16222785): t½=102h → k10=ln2/102 ; BA=58% (1구획)
+        # [260806 검토 수정] 종전 인용 Nestorov 2006은 popPK 미수록 → 2004년 논문으로 정정. 수치 동일.
         "k10": float(np.log(2) / 102.0), "k12": 0.0, "k21": 0.0,
         "k_input": K_INPUT_DEFAULT, "mw": 149.99, "BA": 0.58,
-        "note": "Etanercept — openFDA Enbrel t½102h / Nestorov 2006 (BA 58%)",
+        "note": "Etanercept — Nestorov 2004 PMID:16222785 t½102h (BA 58%)",
     },
     "TRA": {
-        # 순수 트라스투주맙(Herceptin) PMID:15868146: CL=0.225 L/day, Vc=2.95 L
-        # k12/k21 미확보 → MW 디폴트로 채움 (아래 _fill_missing)
-        "k10": 0.225 / 2.95 / 24.0, "k12": None, "k21": None,
+        # 순수 트라스투주맙(Herceptin) Bruno 2005 PMID:15868146: CL=0.225 L/day, Vc=2.95 L,
+        #   K12=0.164/day, K21=0.101/day (Table 3)
+        # [260806 검토 수정] k12·k21 종전 MW 디폴트(0.103/0.347, 논문값의 15·83배) → 논문값
+        "k10": 0.225 / 2.95 / 24.0, "k12": 0.164 / 24.0, "k21": 0.101 / 24.0,
         "k_input": K_INPUT_DEFAULT, "mw": 145.50, "BA": 0.77,
-        "note": "Trastuzumab(Herceptin 순수항체) PMID:15868146 (BA 77%); "
-                "⚠openFDA=KADCYLA(ADC) 다름; k12/k21은 MW 디폴트",
+        "note": "Trastuzumab(Herceptin 순수항체) Bruno 2005 PMID:15868146 (BA 77%); "
+                "⚠openFDA=KADCYLA(ADC) 다름; SC 자료 Quartino 2016 PMID:26645407",
     },
     "RIT": {
-        # Rozman 2017 (PMC5510082): CL=0.223, Q=1.04 L/day, Vc=4.15, V2=8.31 L
-        "k10": 0.223 / 4.15 / 24.0, "k12": 1.04 / 4.15 / 24.0, "k21": 1.04 / 8.31 / 24.0,
+        # Rozman 2017 (PMC5510082) 최종모델: CL=0.252, Q=1.02 L/day, Vc=4.62, V2=8.61 L
+        # [260806 검토 수정] 종전 0.223/1.04/4.15/8.31 = base model(중간 결과) → 최종모델로 교체.
+        #   표적매개 청소율 CL2=0.278 L/day는 미반영.
+        "k10": 0.252 / 4.62 / 24.0, "k12": 1.02 / 4.62 / 24.0, "k21": 1.02 / 8.61 / 24.0,
         "k_input": K_INPUT_DEFAULT, "mw": 143.90, "BA": 0.64,
         "note": "Rituximab — Rozman 2017 PMC5510082 / openFDA Rituxan Hycela "
-                "(F_SC 0.646FL/0.633CLL, 사람)",
+                "(F_SC 0.646 FL, 사람; 최종모델, CL2 미반영)",
     },
     "BOC": {
-        # Bococizumab. 논문 PMID:37994400 (Wang 2023 PopPK, doi:10.1002/psp4.13050)은
-        # PubMed 실조회로 실존 확인됨. 단, 아래 k10·BA는 원문 fitted 값을 1:1로
-        # 추출한 것이 아니라 파생/예비값이다:
-        #   CL/F≈0.83 L/day = dose/AUCinf 역산(가정), BA≈46.5%는 예비 PopPK 보고 수치.
-        #   → 원문 fitted CL·V 대조 전까지 '잠정'으로 취급.
-        "k10": 0.83 / 3.5 / 24.0, "k12": 0.0, "k21": 0.0,
-        "k_input": K_INPUT_DEFAULT, "mw": 145.10, "BA": 0.465,
-        "note": "Bococizumab — PMID:37994400 실존확인; k10(CL/F0.83역산)·BA46.5%는 잠정(원문 fitted 미대조)",
+        # Bococizumab — Wang 2023 PopPK PMID:37994400 (doi:10.1002/psp4.13050), 2구획:
+        #   CL=0.227 L/day, Vc=2.38 L, Q=0.335 L/day, Vp=1.95 L ; BA 41.1%
+        # [260806 검토 수정] 종전 CL/F 0.83 L/day·BA 46.5% = 추측값 → 논문 표 값으로 전면 교체
+        "k10": 0.227 / 2.38 / 24.0, "k12": 0.335 / 2.38 / 24.0, "k21": 0.335 / 1.95 / 24.0,
+        "k_input": K_INPUT_DEFAULT, "mw": 145.10, "BA": 0.411,
+        "note": "Bococizumab — Wang 2023 PMID:37994400 2구획 popPK (BA 41.1%)",
     },
     "ALB": {
         # 알부민: FcRn 재활용, 반감기 ~17일
